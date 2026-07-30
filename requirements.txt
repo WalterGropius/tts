@@ -1,0 +1,30 @@
+# Runtime dependencies.
+#
+# Deliberately excludes torch: `pip install misaki[en]` pulls spacy-curated-
+# transformers, which drags in torch + nvidia CUDA wheels (~4.6 GB) that are
+# never used on a CPU deploy. Installing misaki and spacy separately, with
+# en.G2P(trf=False), gives identical English quality at a fraction of the size.
+
+fastapi>=0.137.0
+uvicorn[standard]>=0.49.0
+pydantic>=2.7.0
+
+onnxruntime>=1.20,<2
+numpy>=1.26,<3
+scipy>=1.11
+
+# G2P front-end (preferred path)
+misaki>=0.9.4
+num2words>=0.5.13
+spacy>=3.8,<4
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# G2P fallback + misaki's own out-of-vocabulary path
+phonemizer-fork>=3.3.2
+espeakng-loader>=0.2.4
+
+# Weight retrieval when the build step did not bundle them
+huggingface-hub>=0.34.0
+
+# Optional: mp3 output. Ships manylinux wheels, no system lame needed.
+lameenc>=1.8.0

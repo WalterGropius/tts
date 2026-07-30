@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Expressive TTS</title>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #14181d; --line: #232a32; --text: #e8edf2;
+    --muted: #8b97a5; --accent: #5eead4; --accent-dim: #134e4a; --warn: #fbbf24;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fa; --panel: #fff; --line: #dde3ea; --text: #111820;
+      --muted: #5b6774; --accent: #0d9488; --accent-dim: #ccfbf1; --warn: #b45309;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.55;
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 72px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 28px; font-size: 0.94rem; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; margin-bottom: 18px;
+  }
+  label { display: block; font-size: 0.78rem; text-transform: uppercase;
+          letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+  textarea, select, input[type=text] {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    font: inherit; font-size: 0.95rem;
+  }
+  textarea { min-height: 108px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  button {
+    background: var(--accent); color: #04211d; border: 0; border-radius: 8px;
+    padding: 10px 18px; font: inherit; font-weight: 650; cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .range { display: flex; align-items: center; gap: 8px; }
+  .range input { flex: 1; }
+  .range output { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 34px; font-size: 0.85rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    background: var(--accent-dim); color: var(--accent); border: 0; border-radius: 999px;
+    padding: 4px 11px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    font-family: ui-monospace, monospace;
+  }
+  .log {
+    font-family: ui-monospace, monospace; font-size: 0.82rem; color: var(--muted);
+    max-height: 190px; overflow-y: auto; margin-top: 14px; white-space: pre-wrap;
+  }
+  .log b { color: var(--accent); font-weight: 600; }
+  .stat { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 12px; font-size: 0.86rem; }
+  .stat span { color: var(--muted); }
+  .stat b { color: var(--text); font-variant-numeric: tabular-nums; }
+  code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 0.85em; }
+  h2 { font-size: 1rem; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Expressive TTS</h1>
+  <p class="sub">
+    Kokoro-82M on CPU with an expressive layer: emotion presets, inline
+    non-verbal cues and automatic breathing. Streams over WebSocket for live chat.
+  </p>
+
+  <div class="panel">
+    <label for="text">Script</label>
+    <textarea id="text">[breath] Okay, so &mdash; I looked into it. <happy>It actually works.</happy> [laugh] I honestly did not expect that.</textarea>
+    <div class="chips" id="chips"></div>
+
+    <div class="row">
+      <div>
+        <label for="voice">Voice</label>
+        <select id="voice"></select>
+      </div>
+      <div>
+        <label for="emotion">Emotion</label>
+        <select id="emotion"></select>
+      </div>
+      <div>
+        <label for="intensity">Intensity <output id="intensityOut">1.0</output></label>
+        <div class="range"><input type="range" id="intensity" min="0" max="2" step="0.05" value="1" /></div>
+      </div>
+      <div>
+        <label for="speed">Speed <output id="speedOut">1.0</output></label>
+        <div class="range"><input type="range" id="speed" min="0.5" max="2" step="0.05" value="1" /></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="play">Stream &amp; play</button>
+      <button id="download" class="secondary">Download WAV</button>
+      <button id="stop" class="secondary" disabled>Stop</button>
+    </div>
+    <div class="stat">
+      <span>first audio <b id="ttfb">&mdash;</b></span>
+      <span>audio <b id="dur">&mdash;</b></span>
+      <span>generated in <b id="wall">&mdash;</b></span>
+      <span>realtime factor <b id="rtf">&mdash;</b></span>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Live chat simulation</h2>
+    <p class="sub" style="margin-bottom:14px">
+      Types text a token at a time, as an LLM would. Audio starts before the
+      sentence is finished &mdash; that is the behaviour that replaces a hosted
+      live-voice API.
+    </p>
+    <input type="text" id="liveText"
+           value="Hey! So I looked into that for you. The short answer is yes, it works. And honestly, it works better than I expected." />
+    <div class="controls">
+      <button id="simulate">Stream like an LLM</button>
+      <button id="barge" class="secondary" disabled>Barge in (cancel)</button>
+    </div>
+    <div class="log" id="liveLog"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Markup</h2>
+    <p class="sub" style="margin:0">
+      <code>[laugh]</code> <code>[sigh]</code> <code>[breath]</code>
+      <code>[gasp]</code> <code>[hmm]</code> <code>[pause:400ms]</code>
+      &nbsp;&middot;&nbsp;
+      <code>&lt;excited&gt;...&lt;/excited&gt;</code>
+      <code>(sad)...(/sad)</code>
+      &nbsp;&middot;&nbsp;
+      <code>**emphasis**</code> <code>~softer~</code>
+    </p>
+  </div>
+</div>
+
+<script type="module">
+const SR = 24000;
+const $ = (id) => document.getElementById(id);
+const origin = location.origin;
+
+function log(el, msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.innerHTML = msg; else line.textContent = msg;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---- populate voices / emotions -------------------------------------------
+const [voicesRes, emotionsRes] = await Promise.all([
+  fetch(`${origin}/v1/voices?english_only=true`).then(r => r.json()),
+  fetch(`${origin}/v1/emotions`).then(r => r.json()),
+]);
+
+for (const v of voicesRes.voices) {
+  const opt = new Option(
+    `${v.name} (${v.locale}, ${v.gender})${v.recommended ? ' ★' : ''}`, v.id);
+  $('voice').add(opt);
+}
+$('voice').value = voicesRes.default;
+
+for (const e of emotionsRes.emotions) $('emotion').add(new Option(e.name, e.name));
+$('emotion').value = 'warm';
+
+for (const cue of emotionsRes.cues.slice(0, 14)) {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.textContent = `[${cue.name}]`;
+  b.title = cue.description;
+  b.onclick = () => {
+    const ta = $('text');
+    const at = ta.selectionStart ?? ta.value.length;
+    ta.value = `${ta.value.slice(0, at)}[${cue.name}] ${ta.value.slice(at)}`;
+    ta.focus();
+  };
+  $('chips').appendChild(b);
+}
+
+for (const [id, out] of [['intensity','intensityOut'], ['speed','speedOut']]) {
+  $(id).oninput = () => { $(out).textContent = Number($(id).value).toFixed(2); };
+}
+
+const opts = () => ({
+  voice: $('voice').value,
+  emotion: $('emotion').value,
+  intensity: Number($('intensity').value),
+  speed: Number($('speed').value),
+});
+
+// ---- streamed playback via Web Audio --------------------------------------
+let ctx, playHead = 0, sources = [], stopped = false;
+
+function ensureCtx() {
+  if (!ctx || ctx.state === 'closed') { ctx = new AudioContext({ sampleRate: SR }); }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+
+function schedule(int16) {
+  const c = ensureCtx();
+  const buf = c.createBuffer(1, int16.length, SR);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < int16.length; i++) ch[i] = int16[i] / 32768;
+  // Chain each chunk onto the end of the last so irregular arrival is inaudible.
+  if (playHead < c.currentTime) playHead = c.currentTime + 0.06;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.connect(c.destination);
+  src.start(playHead);
+  playHead += buf.duration;
+  sources.push(src);
+  return buf.duration;
+}
+
+function stopAll() {
+  stopped = true;
+  for (const s of sources) { try { s.stop(); } catch {} }
+  sources = [];
+  if (ctx) playHead = ctx.currentTime;
+}
+
+$('stop').onclick = () => { stopAll(); $('stop').disabled = true; };
+
+$('play').onclick = async () => {
+  stopAll(); stopped = false; $('log').textContent = '';
+  $('stop').disabled = false; $('play').disabled = true;
+  ensureCtx(); playHead = 0;
+
+  const t0 = performance.now();
+  let first = null, bytes = 0, audioSeconds = 0, tail = new Uint8Array(0);
+  try {
+    const res = await fetch(`${origin}/v1/speech/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: $('text').value, format: 'pcm', ...opts() }),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || stopped) break;
+      if (!value?.length) continue;
+      if (first === null) {
+        first = performance.now() - t0;
+        $('ttfb').textContent = `${first.toFixed(0)} ms`;
+        log($('log'), `<b>first audio</b> at ${first.toFixed(0)} ms`, true);
+      }
+      bytes += value.length;
+      // A chunk boundary can land mid-sample; carry the odd byte over.
+      let merged = value;
+      if (tail.length) {
+        merged = new Uint8Array(tail.length + value.length);
+        merged.set(tail); merged.set(value, tail.length);
+      }
+      const usable = merged.length - (merged.length % 2);
+      tail = merged.slice(usable);
+      if (usable) {
+        audioSeconds += schedule(new Int16Array(merged.buffer.slice(merged.byteOffset, merged.byteOffset + usable)));
+      }
+    }
+    const wall = performance.now() - t0;
+    $('dur').textContent = `${audioSeconds.toFixed(2)} s`;
+    $('wall').textContent = `${wall.toFixed(0)} ms`;
+    $('rtf').textContent = (wall / 1000 / Math.max(audioSeconds, 0.001)).toFixed(3);
+    log($('log'), `done — ${(bytes/1024).toFixed(0)} KB, ${audioSeconds.toFixed(2)} s audio`);
+  } catch (err) {
+    log($('log'), `error: ${err.message}`);
+  } finally {
+    $('play').disabled = false;
+    $('stop').disabled = true;
+  }
+};
+
+$('download').onclick = async () => {
+  $('download').disabled = true;
+  try {
+    const res = await fetch(`${origin}/v1/speech`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: $('text').value, format: 'wav', ...opts() }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: url, download: 'speech.wav' }).click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    log($('log'), `error: ${err.message}`);
+  } finally { $('download').disabled = false; }
+};
+
+// ---- realtime websocket ----------------------------------------------------
+let ws = null;
+
+$('barge').onclick = () => {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'cancel' }));
+  stopAll();
+  log($('liveLog'), 'cancelled (barge-in)');
+};
+
+$('simulate').onclick = async () => {
+  $('liveLog').textContent = '';
+  $('simulate').disabled = true; $('barge').disabled = false;
+  stopAll(); stopped = false; ensureCtx(); playHead = 0;
+
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/v1/realtime`);
+  ws.binaryType = 'arraybuffer';
+  const t0 = performance.now();
+  let first = null;
+
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'chunk') {
+        log($('liveLog'), `[${((performance.now()-t0)/1000).toFixed(2)}s] ${m.kind} ${m.duration}s — ${m.text}`);
+      } else if (m.type === 'error') {
+        log($('liveLog'), `error: ${m.message}`);
+      }
+      return;
+    }
+    if (first === null) {
+      first = performance.now() - t0;
+      log($('liveLog'), `<b>first audio at ${first.toFixed(0)} ms</b>`, true);
+    }
+    schedule(new Int16Array(ev.data));
+  };
+
+  ws.onopen = async () => {
+    ws.send(JSON.stringify({ type: 'configure', ...opts() }));
+    const words = $('liveText').value.split(' ');
+    for (const w of words) {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'append', text: w + ' ' }));
+      await new Promise(r => setTimeout(r, 55));   // ~18 tokens/sec
+    }
+    log($('liveLog'), `(LLM finished emitting at ${((performance.now()-t0)/1000).toFixed(2)}s)`);
+    ws.send(JSON.stringify({ type: 'flush' }));
+    setTimeout(() => { ws?.close(); $('simulate').disabled = false; $('barge').disabled = true; }, 6000);
+  };
+
+  ws.onerror = () => {
+    log($('liveLog'), 'websocket error');
+    $('simulate').disabled = false;
+  };
+};
+</script>
+</body>
+</html>

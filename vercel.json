@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pip install huggingface-hub && python scripts/fetch_models.py",
+  "functions": {
+    "app/main.py": {
+      "memory": 3009,
+      "maxDuration": 300,
+      "includeFiles": "models/**",
+      "excludeFiles": "{tests/**,clients/**,scripts/**,docs/**,*.md,.venv/**,samples/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/app/main.py" }
+  ]
+}
