@@ -1,0 +1,24 @@
+{
+  "name": "@expressive-tts/client",
+  "version": "1.0.0",
+  "description": "Client for the Expressive TTS API: one-shot, streaming and realtime WebSocket voice.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": ["tts", "text-to-speech", "realtime", "voice", "kokoro"],
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

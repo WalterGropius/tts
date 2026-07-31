@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest ruff
+
+      - name: Lint
+        run: ruff check expressive_tts app scripts tests
+
+      # Weights are ~326 MB; cache them so only the first run pays for it.
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-onnx-v1.0-${{ hashFiles('scripts/fetch_models.py') }}
+
+      - name: Fetch weights
+        run: python scripts/fetch_models.py --voices af_heart,am_michael,am_puck,bf_emma
+
+      - name: Test
+        run: pytest -q
+
+      - name: Benchmark
+        run: python scripts/benchmark.py
+
+  typecheck-client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clients/typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - run: npm run typecheck
