@@ -28,3 +28,7 @@ huggingface-hub>=0.34.0
 
 # Optional: mp3 output. Ships manylinux wheels, no system lame needed.
 lameenc>=1.8.0
+
+# Remote GPU backend client (see docs/GPU_BACKEND.md). Small and pure-Python;
+# the GPU-side dependencies live in worker/modal_app.py, not here.
+httpx>=0.27

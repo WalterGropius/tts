@@ -24,6 +24,13 @@ cold start         ~1.0 s to load + ~0.4 s first inference
 - **Streaming** — HTTP chunked or WebSocket, PCM / WAV / MP3.
 - **54 voices**, 8 languages, no GPU, no per-character billing.
 
+
+> **Two engines.** The default is CPU (Kokoro, RTF 0.22) — fast, but its
+> expressivity has a ceiling. For genuinely expressive speech (real laughs,
+> sighs, emotional range) point it at a GPU worker running Orpheus or CSM:
+> see **[docs/GPU_BACKEND.md](docs/GPU_BACKEND.md)**. Same API, same markup,
+> same client — only the engine changes.
+
 ---
 
 ## Why this design
@@ -148,6 +155,10 @@ TTS_MODEL_PATH env  ->  bundled ./models  ->  /tmp cache  ->  Hugging Face
 | `TTS_WARM_ON_BOOT` | `true` | Pre-build caches at startup. |
 | `TTS_G2P_BACKEND` | `auto` | `auto` \| `misaki` \| `espeak`. |
 | `TTS_MODEL_VARIANT` | `model` | Leave as fp32 unless benchmarking. |
+| `TTS_BACKEND` | `auto` | `kokoro` \| `remote` \| `auto`. See [GPU backend](docs/GPU_BACKEND.md). |
+| `TTS_REMOTE_URL` | *(none)* | Modal worker URL; enables the expressive engine. |
+| `TTS_REMOTE_MODEL` | `orpheus` | `orpheus` \| `csm`. |
+| `TTS_REMOTE_FALLBACK` | `1` | Degrade to CPU when the worker fails. |
 
 Keep instances warm with a cron hitting `/health`, or Vercel's Fluid Compute.
 
@@ -304,7 +315,7 @@ Sparingly matters. Constant laughing reads as unhinged rather than warm.
 ## Development
 
 ```bash
-pytest                    # 134 tests
+pytest                    # 165 tests
 pytest -m "not model"     # unit only, no weights needed
 python scripts/benchmark.py --samples out/
 ```
@@ -327,6 +338,8 @@ expressive_tts/
   dsp.py                 pitch, tilt, breathiness, breath synthesis
   chunker.py             sentence splitting, token budget, flush points
   pipeline.py            orchestration and streaming
+expressive_tts/backends/ engine abstraction: kokoro, remote GPU, fallback
+worker/modal_app.py      Modal GPU worker (Orpheus / CSM)
 scripts/                 fetch_models.py, benchmark.py
 clients/typescript/      client SDK
 public/index.html        demo page

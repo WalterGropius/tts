@@ -42,6 +42,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 from expressive_tts import __version__, voices  # noqa: E402
 from expressive_tts import audio as audio_codec
+from expressive_tts.backends import get_backend  # noqa: E402
 from expressive_tts.chunker import find_flush_point  # noqa: E402
 from expressive_tts.config import SAMPLE_RATE, settings  # noqa: E402
 from expressive_tts.emotions import EMOTIONS, emotion_aliases  # noqa: E402
@@ -151,6 +152,7 @@ def health() -> JSONResponse:
         "status": "ok",
         "version": __version__,
         "engine": engine.info(),
+        "backend": get_backend().health(),
         "mp3": audio_codec.mp3_available(),
     })
 
@@ -196,7 +198,7 @@ async def speech(req: SpeechRequest,
     if req.format == "mp3" and not audio_codec.mp3_available():
         raise HTTPException(503, "mp3 encoding unavailable; use wav or pcm")
 
-    pipeline = shared_pipeline()
+    pipeline = get_backend()
     opts = req.to_options()
 
     def render() -> tuple[bytes, dict]:
@@ -229,7 +231,7 @@ async def speech_stream(req: SpeechRequest,
     if req.format == "mp3" and not audio_codec.mp3_available():
         raise HTTPException(503, "mp3 encoding unavailable; use wav or pcm")
 
-    pipeline = shared_pipeline()
+    pipeline = get_backend()
     opts = req.to_options()
     fmt = req.format
 
@@ -327,7 +329,7 @@ async def realtime(websocket: WebSocket) -> None:
         return
 
     await websocket.accept()
-    pipeline = shared_pipeline()
+    pipeline = get_backend()
     loop = asyncio.get_running_loop()
 
     opts = SynthesisOptions(voice=settings.default_voice,
